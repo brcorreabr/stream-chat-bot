@@ -2,10 +2,11 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from '../config/env.js';
-import { sendFromFirstAccount, sendFromAllAccounts, sendFromAccounts } from './autoChat.js';
+import { sendFromAllAccounts, sendFromAccounts } from './autoChat.js';
 import { recordRaidFailures } from './raidPending.js';
 import { watchRaid, markRaidSent, cancelRaidWatch, recordRaidMessages, handledRaidCodes } from './raidWatch.js';
 import { waitForNewRaids, readDiscordWindow, findRaids } from './discordWindowReader.js';
+import { whenRaidsEnd } from './raidState.js';
 
 const ENTITIES = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" };
 const COCOON_COOLDOWN_MS = config.tuning.cocoonCooldownMs;
@@ -55,15 +56,14 @@ function handleRow(row) {
   if (isCocoonNotice(body)) handleCocoon(when);
 }
 
-/** Casulo detectado (pela notificação ou pela janela): avisa no chat e entra na raid. */
+/** Casulo detectado (pela notificação ou pela janela): entra na raid. */
 function handleCocoon(when, knownRaids = null) {
   const now = Date.now();
   if (now - lastCocoonAt < COCOON_COOLDOWN_MS) {
-    writeLog(`[${when}]   casulo detectado (aviso já enviado há pouco, ignorado)`);
+    writeLog(`[${when}]   casulo detectado (já tratado há pouco, ignorado)`);
     return;
   }
   lastCocoonAt = now;
-  sendToChat('casulo', config.discordNotifications.cocoonMessage, when);
   joinRaidFromWindow(when, knownRaids);
 }
 
@@ -71,42 +71,39 @@ export function isCocoonNotice(text) {
   return /um\s+casulo\s+se\s+rompeu/i.test(text.replace(/[*_~`|]/g, ''));
 }
 
-async function sendToChat(label, text, when) {
-  if (!config.autoChat || !config.twitchChat) {
-    writeLog(`[${when}]   ${label} detectado(a) (chat automático não configurado, nada enviado)`);
-    return;
-  }
-  try {
-    const { login, channel } = await sendFromFirstAccount(text);
-    writeLog(`[${when}]   ${label}: enviado ao chat #${channel} por ${login}: ${text}`);
-    console.log(`[Discord Notificações] ${label}: ${login} avisou no chat #${channel}.`);
-  } catch (error) {
-    writeLog(`[${when}]   ${label}: falha ao enviar ao chat (${error.message})`);
-    console.warn(`[Discord Notificações] Não foi possível enviar ${label} ao chat: ${error.message}`);
-  }
-}
-
 let joiningRaid = false;
 let jogarTimer = null;
 
-/** Depois do "$raid", volta as contas para o nosso chat com "$jogar" (uma vez por leva de raids). */
+/**
+ * Volta as contas para o nosso chat com "$jogar" (uma vez por leva de raids) só DEPOIS que a
+ * raid termina ("DROPS DA RAID!" ou o limite de leitura): desde a atualização do jogo, um
+ * "$jogar" no nosso chat antes de a raid começar tira a conta do lobby. Espera ainda
+ * RAID_JOGAR_ATRASO_MIN depois do fim.
+ */
 function scheduleJogar(when) {
   const jogar = config.raidWatch?.jogar;
   if (!jogar || !config.twitchChat || jogarTimer) return;
-  writeLog(`[${when}]   raid: "${jogar.message}" em #${(config.autoChat?.channel || config.twitchChat.channel)} daqui a ${Math.round(jogar.delayMs / 1000)}s`);
-  jogarTimer = setTimeout(async () => {
-    jogarTimer = null;
-    const channel = config.autoChat?.channel || config.twitchChat.channel;
-    const stamp = new Date().toLocaleString('pt-BR');
-    const results = await sendFromAccounts(jogar.accounts, channel, jogar.message);
-    for (const r of results) {
-      writeLog(r.error
-        ? `[${stamp}]   raid: ${r.login} falhou ao mandar "${jogar.message}" em #${channel} (${r.error})`
-        : `[${stamp}]   raid: ${r.login} mandou "${jogar.message}" em #${channel}`);
-    }
-    const ok = results.filter((r) => !r.error).map((r) => r.login);
-    console.log(`[Discord Notificações] ${ok.join(', ') || 'nenhuma conta'} mandou "${jogar.message}" em #${channel}.`);
-  }, jogar.delayMs);
+  writeLog(`[${when}]   raid: "${jogar.message}" em #${(config.autoChat?.channel || config.twitchChat.channel)} quando a raid terminar (+${Math.round(jogar.delayMs / 1000)}s)`);
+  jogarTimer = 'aguardando';
+  whenRaidsEnd().then(() => {
+    if (jogarTimer !== 'aguardando') return; // stop() no meio da espera
+    jogarTimer = setTimeout(sendJogar, jogar.delayMs);
+  });
+}
+
+async function sendJogar() {
+  jogarTimer = null;
+  const jogar = config.raidWatch.jogar;
+  const channel = config.autoChat?.channel || config.twitchChat.channel;
+  const stamp = new Date().toLocaleString('pt-BR');
+  const results = await sendFromAccounts(jogar.accounts, channel, jogar.message);
+  for (const r of results) {
+    writeLog(r.error
+      ? `[${stamp}]   raid: ${r.login} falhou ao mandar "${jogar.message}" em #${channel} (${r.error})`
+      : `[${stamp}]   raid: ${r.login} mandou "${jogar.message}" em #${channel}`);
+  }
+  const ok = results.filter((r) => !r.error).map((r) => r.login);
+  console.log(`[Discord Notificações] ${ok.join(', ') || 'nenhuma conta'} mandou "${jogar.message}" em #${channel} (raid terminou).`);
 }
 
 /** "bom dia" / "boa tarde" / "boa noite" conforme o horário local. */
@@ -317,7 +314,7 @@ export function stopDiscordNotifications() {
   timer = null;
   clearInterval(windowTimer);
   windowTimer = null;
-  clearTimeout(jogarTimer);
+  if (typeof jogarTimer !== 'string') clearTimeout(jogarTimer);
   jogarTimer = null;
   try { db?.close(); } catch {}
   db = null;

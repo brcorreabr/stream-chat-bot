@@ -22,7 +22,8 @@ function envNumber(name, fallback, min = 0) {
 
 const isOff = (value) => /^(off|0|false|nao|não)$/i.test(value ?? '');
 
-dotenv.config({ quiet: true });
+// O .env vence as variáveis de ambiente do sistema/pm2: o que o admin grava é o que vale.
+dotenv.config({ quiet: true, override: true });
 
 export const config = {
   tuning: {
@@ -32,7 +33,7 @@ export const config = {
   },
 };
 
-// Canal de destino: onde vão o $jogar automático, o aviso de casulo e o $jogar pós-raid.
+// Canal de destino: onde vão o $jogar automático e o $jogar pós-raid.
 const twitchChannel = (process.env.TWITCH_CANAL?.trim() || '').replace(/^#/, '').toLowerCase();
 config.twitchChat = twitchChannel
   ? { channel: twitchChannel, botName: (process.env.TWITCH_BOT?.trim() || 'RiftStreamBot').toLowerCase() }
@@ -65,7 +66,6 @@ config.discordNotifications = notifChannels.length
       logFile: resolveProjectPath(process.env.DISCORD_NOTIF_LOG) || resolveProjectPath('logs/discord-notificacoes.log'),
       intervalMs: 2000,
       windowPollMs: envNumber('DISCORD_LER_JANELA_S', 20, 0) * 1000,
-      cocoonMessage: process.env.DISCORD_CASULO_AVISO?.trim() || '',
       raidJoin: isOff(process.env.DISCORD_RAID_ENTRAR?.trim())
         ? null
         : {

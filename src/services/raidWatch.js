@@ -6,6 +6,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { config } from '../config/env.js';
 import { parsePrivmsg } from './twitchChat.js';
 import { isAutoAccount } from './autoChat.js';
+import { setRaidInProgress } from './raidState.js';
 
 const IRC_URL = 'wss://irc-ws.chat.twitch.tv:443';
 const DATA_DIR = new URL('../../data/', import.meta.url);
@@ -143,6 +144,7 @@ function readChat(entry, limitMs) {
     clearTimeout(reconnectTimer);
     watchers.delete(stop);
     active.delete(`${channel}:${code}`);
+    setRaidInProgress(`${channel}:${code}`, false);
     try { ws?.close(); } catch { /* já fechado */ }
     entry.status = status;
     entry.endedAt = new Date().toISOString();
@@ -159,10 +161,13 @@ function readChat(entry, limitMs) {
     clearTimeout(reconnectTimer);
     watchers.delete(stop);
     active.delete(`${channel}:${code}`);
+    setRaidInProgress(`${channel}:${code}`, false);
     try { ws?.close(); } catch { /* já fechado */ }
   };
   watchers.add(stop);
   active.set(`${channel}:${code}`, { entry, finish });
+  // Enquanto lê (do "$raid" até o "DROPS DA RAID!" ou o limite), nenhum "$jogar" sai no nosso chat.
+  setRaidInProgress(`${channel}:${code}`, true);
 
   const limitTimer = setTimeout(() => finish(entry.drops.length ? 'concluida' : 'incompleta'), limitMs);
   // Retomada com drops já recebidos: se nada mais chegar, encerra como concluída.

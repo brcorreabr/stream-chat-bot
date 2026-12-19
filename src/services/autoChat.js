@@ -1,6 +1,7 @@
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { createHash } from 'node:crypto';
 import { config } from '../config/env.js';
+import { raidInProgress, whenRaidsEnd } from './raidState.js';
 
 const IRC_URL = 'wss://irc-ws.chat.twitch.tv:443';
 const VALIDATE_URL = 'https://id.twitch.tv/oauth2/validate';
@@ -182,6 +183,12 @@ function schedule(delayMs) {
   if (stopped) return;
   timer = setTimeout(async () => {
     timer = null;
+    // Raid de outro canal em andamento: um "$jogar" agora tiraria as contas do lobby da raid.
+    if (raidInProgress()) {
+      console.log('[Auto Chat] Raid em andamento: o "$jogar" automático espera a raid terminar.');
+      await whenRaidsEnd();
+      if (stopped) return;
+    }
     const now = Date.now();
     await sendRound();
     state.lastSentBy[config.autoChat.channel] = now;

@@ -1,5 +1,5 @@
 // RiftStream Chat Bot: "$jogar" automático no canal de destino (TWITCH_CANAL), leitura do Discord
-// (notificações + janela) com aviso de casulo no chat, entrada nas raids e "$jogar" depois da raid.
+// (notificações + janela) com entrada nas raids e "$jogar" depois da raid.
 // Uso: npm start (com admin) ou npm run bot (sem admin).
 import './config/logTime.js';
 

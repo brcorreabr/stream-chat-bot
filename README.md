@@ -40,7 +40,7 @@ raids de outros canais. Para abrir na rede local, use `ADMIN_REDE=on` com `ADMIN
 ## Atenção
 
 **Não rode este bot junto com o `obs-json-bridge` / `obs-offstream`** com as mesmas contas: os dois
-mandariam `$jogar`, avisos de casulo e `$raid` em dobro. Use um ou outro, ou desligue no bridge
+mandariam `$jogar` e `$raid` em dobro. Use um ou outro, ou desligue no bridge
 (`TWITCH_AUTO_TOKENS` vazio / `DISCORD_NOTIF_CANAIS=off`) o que este bot já faz.
 
 ## Arquivos gerados

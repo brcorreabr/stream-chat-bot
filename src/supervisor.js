@@ -16,8 +16,9 @@ const ENV_PATH = path.join(ROOT, '.env');
 const EXAMPLE_PATH = path.join(ROOT, '.env.example');
 const BRIDGE_ENTRY = path.join(ROOT, 'src', 'index.js');
 
+// O .env tem prioridade sobre as variáveis de ambiente do sistema/pm2.
 const STARTUP_ENV = readEnv(ENV_PATH);
-const ADMIN_PORT = Number(process.env.ADMIN_PORT || STARTUP_ENV.ADMIN_PORT) || 8792;
+const ADMIN_PORT = Number(STARTUP_ENV.ADMIN_PORT || process.env.ADMIN_PORT) || 8792;
 const MODE_LABEL = 'RiftStream Chat Bot';
 const PAGE_HTML = ADMIN_HTML.replaceAll('OBS JSON Bridge', MODE_LABEL);
 const LOGIN_PAGE_HTML = LOGIN_HTML.replaceAll('OBS JSON Bridge', MODE_LABEL);
@@ -25,8 +26,8 @@ const LOOPBACK_NAMES = new Set(['127.0.0.1', 'localhost', '[::1]']);
 
 // Admin na rede local: só com ADMIN_REDE ligado E uma senha de 8+ caracteres. Do próprio
 // PC (127.0.0.1/localhost) continua sem senha; de outro aparelho da rede, pede a senha.
-const ADMIN_PASSWORD = String(process.env.ADMIN_SENHA ?? STARTUP_ENV.ADMIN_SENHA ?? '');
-const NETWORK_WANTED = /^(on|1|true|sim)$/i.test(String(process.env.ADMIN_REDE ?? STARTUP_ENV.ADMIN_REDE ?? '').trim());
+const ADMIN_PASSWORD = String(STARTUP_ENV.ADMIN_SENHA ?? process.env.ADMIN_SENHA ?? '');
+const NETWORK_WANTED = /^(on|1|true|sim)$/i.test(String(STARTUP_ENV.ADMIN_REDE ?? process.env.ADMIN_REDE ?? '').trim());
 const MIN_PASSWORD = 8;
 const NETWORK_MODE = NETWORK_WANTED && ADMIN_PASSWORD.length >= MIN_PASSWORD;
 const ADMIN_HOST = NETWORK_MODE ? '0.0.0.0' : '127.0.0.1';
@@ -95,15 +96,24 @@ function bridgeRequest(type, payload) {
 }
 const raidAction = (action, id) => bridgeRequest('raidAction', { action, id });
 
+// Ambiente do bot sem as variáveis que o admin controla (as do .env.example e as do .env):
+// uma variável apagada no admin não volta pelo ambiente do sistema/pm2.
+function bridgeEnv() {
+  const env = { ...process.env };
+  const keys = [...readSchema(EXAMPLE_PATH).flatMap((g) => g.keys.map((k) => k.key)), ...Object.keys(readEnv(ENV_PATH))];
+  for (const key of keys) delete env[key];
+  return env;
+}
+
 function startBridge() {
   if (child || exiting) return;
   clearTimeout(crashTimer);
   state = 'starting';
   log('Iniciando o bot...');
-  // Sem injetar o .env: a bridge lê o arquivo sozinha e pega os valores novos.
+  // Sem injetar o .env: a bridge lê o arquivo sozinha (com prioridade) e pega os valores novos.
   const proc = spawn(process.execPath, [BRIDGE_ENTRY], {
     cwd: ROOT,
-    env: process.env,
+    env: bridgeEnv(),
     stdio: ['ignore', 'pipe', 'pipe', 'ipc'],
     windowsHide: true,
   });
