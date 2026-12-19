@@ -120,7 +120,24 @@ async function resolveAccount(index) {
   return { token: renewed.access, ...info };
 }
 
-function sendWithAccount(token, login, channel, text) {
+// A conexão com o chat da Twitch às vezes cai antes de abrir (falha intermitente da rede/Twitch).
+// Só tenta de novo se a mensagem ainda não saiu, para nunca mandar em dobro.
+const SEND_ATTEMPTS = 3;
+const RETRY_DELAY_MS = 3000;
+
+async function sendWithAccount(token, login, channel, text) {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await sendOnce(token, login, channel, text);
+    } catch (error) {
+      if (!error.retryable || attempt >= SEND_ATTEMPTS) throw error;
+      console.warn(`[Auto Chat] ${login}: ${error.message}; nova tentativa (${attempt + 1}/${SEND_ATTEMPTS}) em ${RETRY_DELAY_MS / 1000}s.`);
+      await wait(RETRY_DELAY_MS);
+    }
+  }
+}
+
+function sendOnce(token, login, channel, text) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocket(IRC_URL);
     let sent = false;
@@ -132,7 +149,13 @@ function sendWithAccount(token, login, channel, text) {
       try { ws.close(); } catch {  }
       if (error) reject(error); else resolve();
     };
-    const timeout = setTimeout(() => finish(new Error('tempo esgotado ao enviar')), SEND_TIMEOUT_MS);
+    // Falha antes do PRIVMSG: nada saiu no chat, pode tentar de novo.
+    const failConnection = (message) => {
+      const error = new Error(message);
+      error.retryable = !sent;
+      finish(error);
+    };
+    const timeout = setTimeout(() => failConnection('tempo esgotado ao enviar'), SEND_TIMEOUT_MS);
 
     ws.addEventListener('open', () => {
       ws.send('CAP REQ :twitch.tv/tags twitch.tv/commands');
@@ -160,7 +183,9 @@ function sendWithAccount(token, login, channel, text) {
         }
       }
     });
-    ws.addEventListener('error', () => finish(new Error('falha na conexão com o chat')));
+    ws.addEventListener('error', () => failConnection('falha na conexão com o chat'));
+    // Fechou antes de a mensagem sair (sem erro): não espera o tempo esgotar.
+    ws.addEventListener('close', () => { if (!sent) failConnection('conexão com o chat fechada antes do envio'); });
   });
 }
 
