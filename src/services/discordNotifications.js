@@ -83,11 +83,13 @@ let jogarTimer = null;
 function scheduleJogar(when) {
   const jogar = config.raidWatch?.jogar;
   if (!jogar || !config.twitchChat || jogarTimer) return;
-  writeLog(`[${when}]   raid: "${jogar.message}" em #${(config.autoChat?.channel || config.twitchChat.channel)} quando a raid terminar (+${Math.round(jogar.delayMs / 1000)}s)`);
+  writeLog(`[${when}]   raid: "${jogar.message}" em #${(config.autoChat?.channel || config.twitchChat.channel)} quando a raid terminar (+${Math.round(jogar.delayMs / 1000)}s com o fim confirmado, +${Math.round(jogar.unconfirmedDelayMs / 1000)}s sem)`);
   jogarTimer = 'aguardando';
-  whenRaidsEnd().then(() => {
+  whenRaidsEnd().then(({ confirmed }) => {
     if (jogarTimer !== 'aguardando') return; // stop() no meio da espera
-    jogarTimer = setTimeout(sendJogar, jogar.delayMs);
+    const delayMs = confirmed ? jogar.delayMs : jogar.unconfirmedDelayMs;
+    console.log(`[Discord Notificações] Raid terminou (${confirmed ? 'fim confirmado' : 'sem confirmação do fim'}): "${jogar.message}" daqui a ${Math.round(delayMs / 1000)}s.`);
+    jogarTimer = setTimeout(sendJogar, delayMs);
   });
 }
 

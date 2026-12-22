@@ -144,7 +144,7 @@ function readChat(entry, limitMs) {
     clearTimeout(reconnectTimer);
     watchers.delete(stop);
     active.delete(`${channel}:${code}`);
-    setRaidInProgress(`${channel}:${code}`, false);
+    setRaidInProgress(`${channel}:${code}`, false, { confirmed: status === 'concluida' });
     try { ws?.close(); } catch { /* já fechado */ }
     entry.status = status;
     entry.endedAt = new Date().toISOString();

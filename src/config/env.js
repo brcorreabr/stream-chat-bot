@@ -86,7 +86,7 @@ config.discordNotifications = notifChannels.length
   : null;
 
 // Raids de outros canais: lê o chat da live até o "DROPS DA RAID!" (no máximo
-// RAID_LEITURA_LIMITE_MIN) e, RAID_JOGAR_ATRASO_MIN depois do "$raid", manda "$jogar"
+// RAID_LEITURA_LIMITE_MIN) e, depois que ela termina, manda "$jogar"
 // no canal de destino pelas contas de RAID_JOGAR_CONTAS.
 config.raidWatch = {
   limitMs: envNumber('RAID_LEITURA_LIMITE_MIN', 25, 1) * 60000,
@@ -94,7 +94,10 @@ config.raidWatch = {
   jogar: isOff(process.env.RAID_JOGAR_ATRASO_MIN?.trim())
     ? null
     : {
+        // Espera depois do fim confirmado ("DROPS DA RAID!") e depois de um fim sem
+        // confirmação (limite de leitura sem drops, leitura cancelada).
         delayMs: envNumber('RAID_JOGAR_ATRASO_MIN', 4, 0.1) * 60000,
+        unconfirmedDelayMs: envNumber('RAID_JOGAR_ATRASO_SEM_CONFIRMACAO_MIN', 4, 0.1) * 60000,
         message: process.env.RAID_JOGAR_MENSAGEM?.trim() || '$jogar',
         accounts: (process.env.RAID_JOGAR_CONTAS?.trim() || 'correabrunoo,botchedaro')
           .split(',').map((login) => login.trim().replace(/^@/, '').toLowerCase()).filter(Boolean),

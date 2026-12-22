@@ -4,14 +4,19 @@
 // Módulo sem dependências para o autoChat poder usar sem importar o raidWatch (que importa o autoChat).
 const inProgress = new Set();
 let waiters = [];
+// Todas as raids que terminaram desde a última vez que a lista esvaziou tiveram o fim
+// confirmado ("DROPS DA RAID!" lido)? Fim pelo limite de leitura ou cancelado não conta.
+let allConfirmed = true;
 
-export function setRaidInProgress(key, active) {
+export function setRaidInProgress(key, active, { confirmed = false } = {}) {
   if (active) inProgress.add(key);
-  else inProgress.delete(key);
-  if (!inProgress.size && waiters.length) {
+  else if (inProgress.delete(key) && !confirmed) allConfirmed = false;
+  if (!inProgress.size) {
     const done = waiters;
+    const result = { confirmed: allConfirmed };
     waiters = [];
-    for (const resolve of done) resolve();
+    allConfirmed = true;
+    for (const resolve of done) resolve(result);
   }
 }
 
@@ -19,7 +24,12 @@ export function raidInProgress() {
   return inProgress.size > 0;
 }
 
-/** Resolve quando não houver mais raid em andamento (na hora, se já não houver). */
+/**
+ * Resolve quando não houver mais raid em andamento (na hora, se já não houver), com
+ * { confirmed }: true só se todas as raids que acabaram tiveram o fim confirmado.
+ */
 export function whenRaidsEnd() {
-  return inProgress.size ? new Promise((resolve) => waiters.push(resolve)) : Promise.resolve();
+  return inProgress.size
+    ? new Promise((resolve) => waiters.push(resolve))
+    : Promise.resolve({ confirmed: false });
 }
