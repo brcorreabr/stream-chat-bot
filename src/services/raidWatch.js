@@ -32,14 +32,20 @@ export function extractRaidDrops(text) {
 const RECONNECT_MS = 3000;
 
 let history = [];
-let loaded = false;
+// Promessa da carga do arquivo: quem chamar load() durante a leitura espera ela terminar
+// (antes, a 2ª chamada voltava na hora com o histórico vazio e as raids já feitas eram
+// esquecidas a cada reinício).
+let loading = null;
 const watchers = new Set();
 // "canal:código" -> encerra a leitura com o status dado (ex.: nenhuma conta mandou o "$raid").
 const active = new Map();
 
-async function load() {
-  if (loaded) return;
-  loaded = true;
+function load() {
+  loading ??= readHistory();
+  return loading;
+}
+
+async function readHistory() {
   try {
     const saved = JSON.parse(await readFile(FILE, 'utf8'));
     if (Array.isArray(saved)) history = saved;

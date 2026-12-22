@@ -96,8 +96,8 @@ config.raidWatch = {
     : {
         // Espera depois do fim confirmado ("DROPS DA RAID!") e depois de um fim sem
         // confirmação (limite de leitura sem drops, leitura cancelada).
-        delayMs: envNumber('RAID_JOGAR_ATRASO_MIN', 4, 0.1) * 60000,
-        unconfirmedDelayMs: envNumber('RAID_JOGAR_ATRASO_SEM_CONFIRMACAO_MIN', 4, 0.1) * 60000,
+        delayMs: envNumber('RAID_JOGAR_ATRASO_MIN', 0.5, 0.1) * 60000,
+        unconfirmedDelayMs: envNumber('RAID_JOGAR_ATRASO_SEM_CONFIRMACAO_MIN', 0.5, 0.1) * 60000,
         message: process.env.RAID_JOGAR_MENSAGEM?.trim() || '$jogar',
         accounts: (process.env.RAID_JOGAR_CONTAS?.trim() || 'correabrunoo,botchedaro')
           .split(',').map((login) => login.trim().replace(/^@/, '').toLowerCase()).filter(Boolean),
