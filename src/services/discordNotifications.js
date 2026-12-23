@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { config } from '../config/env.js';
+import { saudacaoAleatoria } from './saudacaoAleatoria.js';
 import { sendFromAllAccounts, sendFromAccounts } from './autoChat.js';
 import { recordRaidFailures } from './raidPending.js';
 import { watchRaid, markRaidSent, cancelRaidWatch, recordRaidMessages, handledRaidCodes } from './raidWatch.js';
@@ -121,10 +122,15 @@ export function periodForNow(date = new Date()) {
   return greetingForNow(date).split(' ')[1];
 }
 
-/** Saudação da conta: a de DISCORD_RAID_SAUDACAO_CONTAS ou a geral. */
+/**
+ * Saudação da conta: a de DISCORD_RAID_SAUDACAO_CONTAS ou a geral. {frase} = frase aleatória do
+ * período + emote aleatório, sem repetir a combinação no dia (saudacoes.json e
+ * emotes_twitch_globals.json); sem as listas, vira "{saudacao} HeyGuys".
+ */
 export function greetingFor(login, join, live, date = new Date()) {
   const template = join.greetingByAccount?.[String(login ?? '').toLowerCase()] ?? join.greeting;
   return template
+    .replace(/\{frase\}/g, () => saudacaoAleatoria(date) ?? `${greetingForNow(date)} HeyGuys`)
     .replaceAll('{saudacao}', greetingForNow(date))
     .replaceAll('{periodo}', periodForNow(date))
     .replaceAll('{live}', live);
@@ -136,7 +142,7 @@ function logSends(when, code, channel, text, results) {
   for (const r of results) {
     writeLog(r.error
       ? `[${when}]   raid ${code}: conta ${r.index + 1}${r.login ? ` (${r.login})` : ''} falhou ao enviar "${r.text ?? text}" em #${channel} (${r.error})`
-      : `[${when}]   raid ${code}: ${r.login} enviou "${text}" em #${channel}`);
+      : `[${when}]   raid ${code}: ${r.login} enviou "${r.text ?? text}" em #${channel}`);
   }
 }
 

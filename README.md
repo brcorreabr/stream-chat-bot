@@ -57,7 +57,8 @@ pm2 save
 1. Um "UM CASULO SE ROMPEU!" no Discord, ou uma raid nova na janela, dispara a entrada. Ela acontece
    no máximo uma vez a cada `DISCORD_CASULO_COOLDOWN_S` segundos.
 2. O código é lido na janela do Discord. Todas as contas mandam a saudação (`DISCORD_RAID_SAUDACAO`) no
-   chat da live da raid. Uma conta que não consegue falar ali (por exemplo, chat só para seguidores)
+   chat da live da raid. Por padrão é uma frase aleatória de `saudacoes.json` (do período do dia) com um
+   emote aleatório de `emotes_twitch_globals.json`; a mesma combinação não se repete no dia. Uma conta que não consegue falar ali (por exemplo, chat só para seguidores)
    vai para **Raids pendentes** no admin.
 3. Depois de `DISCORD_RAID_ESPERA_S` segundos, as contas que falaram mandam `$raid <código>`.
 4. O chat da live é lido até "DROPS DA RAID!" ou até `RAID_LEITURA_LIMITE_MIN` minutos. Os drops vão
