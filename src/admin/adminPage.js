@@ -97,6 +97,7 @@ export const ADMIN_HTML = `<!DOCTYPE html>
   <span id="msg"></span>
   <span class="spacer"></span>
   <input id="filter" type="search" placeholder="Filtrar variáveis...">
+  <button id="jogar" title="Todas as contas mandam a mensagem automática ($jogar) agora no TWITCH_CANAL salvo">Mandar $jogar</button>
   <button id="restart">Reiniciar bot</button>
   <button id="save" class="primary" disabled>Salvar e aplicar</button>
 </header>
@@ -285,6 +286,25 @@ $('#save').addEventListener('click', async () => {
     setMsg(r.changed.length ? 'Salvo (' + r.changed.length + ') — bot reiniciando.' + (r.needsFullRestart ? ' ADMIN_PORT só muda reiniciando o npm start.' : '') : 'Nada mudou.', 'ok');
   } catch (e) { setMsg('Erro ao salvar: ' + e.message, 'err'); }
   saving = false; refreshDirty();
+});
+
+$('#jogar').addEventListener('click', async () => {
+  const btn = $('#jogar');
+  const canal = fields.get('TWITCH_CANAL')?.original || '(canal salvo)';
+  const texto = fields.get('TWITCH_AUTO_MENSAGEM')?.original || '$jogar';
+  if (!confirm('Mandar "' + texto + '" agora por todas as contas em #' + canal + '?')) return;
+  btn.disabled = true;
+  setMsg('Mandando "' + texto + '" em #' + canal + '...');
+  try {
+    const r = await api('/api/jogar', {});
+    const ok = r.results.filter((x) => !x.error).map((x) => x.login);
+    const bad = r.results.filter((x) => x.error).map((x) => (x.login || 'conta ' + (x.index + 1)) + ': ' + x.error);
+    const parts = [];
+    if (ok.length) parts.push('"' + r.message + '" enviado em #' + r.channel + ' por ' + ok.join(', ') + '.');
+    if (bad.length) parts.push('Falhou — ' + bad.join(' | '));
+    setMsg(parts.join(' ') || 'Nenhuma conta configurada.', bad.length ? 'err' : 'ok');
+  } catch (e) { setMsg('Erro ao mandar $jogar: ' + e.message, 'err'); }
+  btn.disabled = false;
 });
 
 $('#restart').addEventListener('click', async () => {

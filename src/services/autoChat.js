@@ -320,6 +320,42 @@ export async function sendFromAllAccounts(channel, text, gapMs = 1000, indexes =
   return results;
 }
 
+let manualBusy = false;
+
+/**
+ * Botão do admin: manda TWITCH_AUTO_MENSAGEM agora, por todas as contas, no TWITCH_CANAL.
+ * Se alguma conta conseguir, conta como o envio periódico (o próximo fica para daqui a
+ * TWITCH_AUTO_INTERVALO_MIN). Recusa durante uma raid, que tiraria as contas do lobby.
+ */
+export async function sendJogarNow() {
+  if (!config.autoChat?.channel) throw new Error('$jogar automático não configurado (TWITCH_CANAL e TWITCH_AUTO_TOKENS)');
+  if (raidInProgress()) throw new Error('há uma raid em andamento; o "$jogar" agora tiraria as contas do lobby');
+  if (manualBusy) throw new Error('já há um envio em andamento');
+  manualBusy = true;
+  try {
+    const { channel, message, staggerMs } = config.autoChat;
+    const results = await sendFromAllAccounts(channel, message, staggerMs);
+    for (const r of results) {
+      if (r.error) console.warn(`[Auto Chat] Conta ${r.index + 1}${r.login ? ` (${r.login})` : ''}: não foi possível enviar pelo admin (${r.error}).`);
+      else console.log(`[Auto Chat] ${r.login} enviou "${message}" em #${channel} (admin).`);
+    }
+    if (results.some((r) => !r.error)) {
+      const now = Date.now();
+      state.lastSentBy[channel] = now;
+      if (channel === config.twitchChat?.channel) state.lastSent = now;
+      await saveState().catch((error) => console.warn(`[Auto Chat] Não foi possível gravar o horário: ${error.message}`));
+      // Reagenda só se o timer estiver esperando; durante a espera de uma raid ele se reagenda sozinho.
+      if (timer && !stopped) {
+        clearTimeout(timer);
+        schedule(config.autoChat.intervalMs);
+      }
+    }
+    return { channel, message, results: results.map(({ index, login, error }) => ({ index, login, error: error ?? null })) };
+  } finally {
+    manualBusy = false;
+  }
+}
+
 export function stopAutoChat() {
   stopped = true;
   clearTimeout(timer);

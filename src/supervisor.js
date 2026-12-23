@@ -85,11 +85,11 @@ let raidReqSeq = 0;
 const RAID_ACTION_TIMEOUT_MS = 30000;
 
 // Pede algo à bridge por IPC e espera a resposta com o mesmo reqId.
-function bridgeRequest(type, payload) {
+function bridgeRequest(type, payload, timeoutMs = RAID_ACTION_TIMEOUT_MS) {
   if (!child || !child.connected) return Promise.reject(new Error('A bridge não está rodando.'));
   const reqId = ++raidReqSeq;
   return new Promise((resolve, reject) => {
-    const timer = setTimeout(() => { raidRequests.delete(reqId); reject(new Error('A bridge não respondeu a tempo.')); }, RAID_ACTION_TIMEOUT_MS);
+    const timer = setTimeout(() => { raidRequests.delete(reqId); reject(new Error('A bridge não respondeu a tempo.')); }, timeoutMs);
     raidRequests.set(reqId, (result) => { raidRequests.delete(reqId); clearTimeout(timer); resolve(result); });
     child.send({ type, reqId, ...payload });
   });
@@ -318,6 +318,13 @@ const server = http.createServer(async (req, res) => {
       if (!['retry', 'dismiss'].includes(action) || typeof id !== 'string') return send(res, 400, { error: 'Pedido inválido.' });
       const result = await raidAction(action, id);
       return send(res, result.ok ? 200 : 400, result.ok ? { ok: true, results: result.results ?? [] } : { error: result.error });
+    }
+    if (req.method === 'POST' && pathname === '/api/jogar') {
+      await readJson(req);
+      const result = await bridgeRequest('jogarNow', {}, 180000); // várias contas, com novas tentativas
+      return send(res, result.ok ? 200 : 400, result.ok
+        ? { ok: true, channel: result.channel, message: result.message, results: result.results ?? [] }
+        : { error: result.error });
     }
     if (req.method === 'POST' && pathname === '/api/restart') { await readJson(req); restartBridge(); return send(res, 200, { ok: true }); }
     send(res, 404, { error: 'Não encontrado.' });

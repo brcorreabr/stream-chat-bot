@@ -4,7 +4,7 @@
 import './config/logTime.js';
 
 const { config } = await import('./config/env.js');
-const { startAutoChat, stopAutoChat } = await import('./services/autoChat.js');
+const { startAutoChat, stopAutoChat, sendJogarNow } = await import('./services/autoChat.js');
 const { startDiscordNotifications, stopDiscordNotifications } = await import('./services/discordNotifications.js');
 const { startRaidPending } = await import('./services/raidPending.js');
 const { startRaidWatch, stopRaidWatch } = await import('./services/raidWatch.js');
@@ -32,6 +32,13 @@ if (!config.discordNotifications) console.warn('[Bot] Leitura do Discord desliga
 
 if (process.send) {
   process.on('message', (message) => { if (message?.type === 'shutdown') shutdown('admin'); });
+  // Botão "Mandar $jogar" do admin.
+  process.on('message', async (message) => {
+    if (message?.type !== 'jogarNow') return;
+    const reply = (body) => process.connected && process.send({ type: 'raidActionResult', reqId: message.reqId, ...body });
+    try { reply({ ok: true, ...(await sendJogarNow()) }); }
+    catch (error) { reply({ ok: false, error: error.message }); }
+  });
   process.on('disconnect', () => shutdown('supervisor desconectado'));
   startRaidPending().catch((error) => console.warn(`[Raids pendentes] Falha ao iniciar: ${error.message}`));
 }
